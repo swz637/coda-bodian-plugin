@@ -1,0 +1,61 @@
+name: Build Bodian Plugin
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "plugin.json"
+      - "index.js"
+      - "scripts/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+    inputs:
+      regenerate_index:
+        description: "Regenerate root index.js from upstream 1.0.2 (overwrites manual edits)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build .codaplugin and index.json
+        env:
+          REGENERATE: ${{ inputs.regenerate_index }}
+        run: |
+          if [ "$REGENERATE" = "true" ]; then
+            python3 scripts/build.py --regenerate
+          else
+            python3 scripts/build.py
+          fi
+
+      - name: Commit build outputs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add plugin.json index.js upstream index.json dist LICENSE
+          if git diff --cached --quiet; then
+            echo "No build changes to commit"
+          else
+            git commit -m "build: package bodian plugin and update source index"
+            git push
+          fi
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bodian-codaplugin
+          path: dist/bodian.codaplugin
+          if-no-files-found: error
