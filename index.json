@@ -1,0 +1,16 @@
+{
+  "name": "swz637 的 Coda 插件源（波点音乐）",
+  "plugins": [
+    {
+      "id": "bodian",
+      "name": "波点音乐",
+      "version": "1.0.3",
+      "description": "接入波点音乐，支持扫码登录、曲库与歌单管理、搜索、首页推荐、排行榜与发现浏览，按登录账号权限支持标准至 Hi-Res、臻品音质及臻品母带播放。1.0.3：修复插件会话未持久化导致的匿名取流与“仅可试听”误报。",
+      "author": "coda-plugins (session fix by swz637)",
+      "url": "https://raw.githubusercontent.com/swz637/coda-bodian-plugin/main/dist/bodian.codaplugin",
+      "sha256": "a9be6383a2707da1f4f433985c9d0fc0002c972343b4bf6f366cd87136968162",
+      "channel": "stable",
+      "tag": "正式版（会话持久化修复）"
+    }
+  ]
+}
