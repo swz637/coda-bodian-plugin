@@ -543,6 +543,38 @@ module.exports.activate = function (coda) {
     return { title: str(d.title), songs: songs(d.musicList) };
   }
 
+  // Bodian's personal recommendation feed (`recommendList`) returns a small batch per call
+  // and rotates on each request. Merge several batches for Home and FM.
+  let personalRecCache = { at: 0, items: [] };
+
+  async function personalRecommendSongs(refresh, batches, targetCount) {
+    const now = Date.now();
+    if (!refresh && personalRecCache.items.length >= 12 && now - personalRecCache.at < 5 * 60 * 1000) {
+      return personalRecCache.items;
+    }
+    const count = batches || 3;
+    const rows = [];
+    const seen = new Set();
+    let lastError = null;
+    for (let i = 0; i < count; i++) {
+      try {
+        const list = (await data('service/music/recommendList')).musicList;
+        for (const row of (Array.isArray(list) ? list : [])) {
+          const item = song(row);
+          if (item && !seen.has(item.id)) { seen.add(item.id); rows.push(item); }
+        }
+      } catch (error) { lastError = error; }
+    }
+    if (!rows.length) {
+      if (personalRecCache.items.length) return personalRecCache.items;
+      if (lastError) throw lastError;
+      return [];
+    }
+    const items = rows.slice(0, targetCount || 18);
+    personalRecCache = { at: now, items: items };
+    return items;
+  }
+
   const chartPreviews = new Map();
 
   async function ownedListIDs(uid) {
@@ -977,10 +1009,11 @@ module.exports.activate = function (coda) {
           const seen = new Set();
           return rows.map((row) => playlist(row)).filter((p) => p && !seen.has(p.id) && seen.add(p.id)).slice(0, limit || 30);
         },
+        /** Taste-based personal songs from `recommendList`, distinct from 「潮趣日推」. */
+        async getRecommendedSongs() { return personalRecommendSongs(false, 3, 18); },
         /** 「潮趣日推」, the first home AI playlist, is Bodian's daily picks. */
-        async getRecommendedSongs() { return (await aiPlaylist(0, '')).songs; },
         async getDailySongs() { return (await aiPlaylist(0, '')).songs; },
-        async getPersonalFm() { return songs((await data('service/music/recommendList')).musicList); },
+        async getPersonalFm() { return personalRecommendSongs(true, 2, 12); },
       },
 
       'explore@1': {
@@ -1075,8 +1108,10 @@ module.exports.activate = function (coda) {
 
       'coda.home@1': {
         dailyTitle: '潮趣日推',
-        modules: ['encounterSongs', 'similarSongs', 'personalPlaylists', 'treasurePlaylists', 'themePlaylists'],
+        continuousMix: 'personalFM',
+        modules: ['personalRecommend', 'encounterSongs', 'similarSongs', 'personalPlaylists', 'treasurePlaylists', 'themePlaylists'],
         blocks: [
+          { slot: 'personalRecommend', title: '个性推荐', layout: 'songs', optional: true },
           { slot: 'personalPlaylists', title: '个性化歌单', layout: 'playlists', optional: true },
           { slot: 'encounterSongs', title: '偶遇心动单曲', layout: 'songs', optional: true },
           { slot: 'treasurePlaylists', title: '宝藏歌单库', layout: 'playlists', optional: true },
@@ -1084,7 +1119,8 @@ module.exports.activate = function (coda) {
           { slot: 'themePlaylists', title: '你的主题歌单', layout: 'playlists', optional: true },
         ],
         /** `service/home/index` lists modules; each module's shape follows its type. */
-        async getHomeFeed() {
+        async getHomeFeed(refresh) {
+          const personal = await personalRecommendSongs(refresh === true, 3, 18).catch(() => []);
           const index = await data('service/home/index');
           const modules = (Array.isArray(index.moduleList) ? index.moduleList : [])
             .map((row) => ({ id: int(row.id), type: int(row.type) }))
@@ -1092,6 +1128,7 @@ module.exports.activate = function (coda) {
           const results = await Promise.all(modules.map((m) =>
             data('service/home/module', [['moduleId', String(m.id)]]).then((d) => ({ m: m, d: d }), () => null)));
           const feed = {};
+          if (personal.length) feed.personalRecommend = personal;
           for (const result of results) {
             if (!result) continue;
             const slot = HOME_SLOTS[result.m.type];

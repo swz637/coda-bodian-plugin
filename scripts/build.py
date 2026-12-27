@@ -126,6 +126,104 @@ def apply_session_fix(js: str) -> str:
         "freeSign: (function (v) { try { return decodeURIComponent(v); } catch (_) { return v; } })"
         "(str(data.freeSign || old.freeSign)).slice(0, 4096)",
     )
+    return apply_recommendation_upgrade(js)
+
+
+def apply_recommendation_upgrade(js: str) -> str:
+    """v1.1.0: expose Bodian's real personal recommendation feed (recommendList) on Home."""
+
+    def rep(text: str, old: str, new: str) -> str:
+        count = text.count(old)
+        if count != 1:
+            raise RuntimeError(f"Expected 1 match, got {count}: {old[:90]!r}")
+        return text.replace(old, new)
+
+    js = rep(
+        js,
+        r'''  async function aiPlaylist(index, passRecName) {
+    const d = await data('service/home/aiPlaylistDetail', [['index', String(index)], ['passRecName', passRecName || '']]);
+    return { title: str(d.title), songs: songs(d.musicList) };
+  }''',
+        r'''  async function aiPlaylist(index, passRecName) {
+    const d = await data('service/home/aiPlaylistDetail', [['index', String(index)], ['passRecName', passRecName || '']]);
+    return { title: str(d.title), songs: songs(d.musicList) };
+  }
+
+  // Bodian's personal recommendation feed (`recommendList`) returns a small batch per call
+  // and rotates on each request. Merge several batches for Home and FM.
+  let personalRecCache = { at: 0, items: [] };
+
+  async function personalRecommendSongs(refresh, batches, targetCount) {
+    const now = Date.now();
+    if (!refresh && personalRecCache.items.length >= 12 && now - personalRecCache.at < 5 * 60 * 1000) {
+      return personalRecCache.items;
+    }
+    const count = batches || 3;
+    const rows = [];
+    const seen = new Set();
+    let lastError = null;
+    for (let i = 0; i < count; i++) {
+      try {
+        const list = (await data('service/music/recommendList')).musicList;
+        for (const row of (Array.isArray(list) ? list : [])) {
+          const item = song(row);
+          if (item && !seen.has(item.id)) { seen.add(item.id); rows.push(item); }
+        }
+      } catch (error) { lastError = error; }
+    }
+    if (!rows.length) {
+      if (personalRecCache.items.length) return personalRecCache.items;
+      if (lastError) throw lastError;
+      return [];
+    }
+    const items = rows.slice(0, targetCount || 18);
+    personalRecCache = { at: now, items: items };
+    return items;
+  }''',
+    )
+    js = rep(
+        js,
+        r'''        /** 「潮趣日推」, the first home AI playlist, is Bodian's daily picks. */
+        async getRecommendedSongs() { return (await aiPlaylist(0, '')).songs; },
+        async getDailySongs() { return (await aiPlaylist(0, '')).songs; },
+        async getPersonalFm() { return songs((await data('service/music/recommendList')).musicList); },''',
+        r'''        /** Taste-based personal songs from `recommendList`, distinct from 「潮趣日推」. */
+        async getRecommendedSongs() { return personalRecommendSongs(false, 3, 18); },
+        /** 「潮趣日推」, the first home AI playlist, is Bodian's daily picks. */
+        async getDailySongs() { return (await aiPlaylist(0, '')).songs; },
+        async getPersonalFm() { return personalRecommendSongs(true, 2, 12); },''',
+    )
+    js = rep(
+        js,
+        r'''      'coda.home@1': {
+        dailyTitle: '潮趣日推',
+        modules: ['encounterSongs', 'similarSongs', 'personalPlaylists', 'treasurePlaylists', 'themePlaylists'],
+        blocks: [
+          { slot: 'personalPlaylists', title: '个性化歌单', layout: 'playlists', optional: true },''',
+        r'''      'coda.home@1': {
+        dailyTitle: '潮趣日推',
+        continuousMix: 'personalFM',
+        modules: ['personalRecommend', 'encounterSongs', 'similarSongs', 'personalPlaylists', 'treasurePlaylists', 'themePlaylists'],
+        blocks: [
+          { slot: 'personalRecommend', title: '个性推荐', layout: 'songs', optional: true },
+          { slot: 'personalPlaylists', title: '个性化歌单', layout: 'playlists', optional: true },''',
+    )
+    js = rep(
+        js,
+        r'''        async getHomeFeed() {
+          const index = await data('service/home/index');''',
+        r'''        async getHomeFeed(refresh) {
+          const personal = await personalRecommendSongs(refresh === true, 3, 18).catch(() => []);
+          const index = await data('service/home/index');''',
+    )
+    js = rep(
+        js,
+        r'''          const feed = {};
+          for (const result of results) {''',
+        r'''          const feed = {};
+          if (personal.length) feed.personalRecommend = personal;
+          for (const result of results) {''',
+    )
     return js
 
 
@@ -149,7 +247,7 @@ def main() -> None:
     parser.add_argument(
         "--regenerate",
         action="store_true",
-        help="Regenerate root index.js from upstream 1.0.2 plus session-fix patches (overwrites manual edits).",
+        help="Regenerate root index.js from upstream 1.0.2 plus session-fix and recommendation patches (overwrites manual edits).",
     )
     args = parser.parse_args()
 
@@ -164,7 +262,7 @@ def main() -> None:
     index_path = ROOT / "index.js"
     if args.regenerate or not index_path.exists():
         write_text("index.js", apply_session_fix(upstream_js))
-        print("Generated root index.js from upstream 1.0.2 + v1.0.3 session fixes.")
+        print("Generated root index.js from upstream 1.0.2 + session fixes + v1.1.0 recommendation patches.")
 
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     if manifest.get("id") != "bodian":
@@ -191,7 +289,7 @@ def main() -> None:
                 "url": f"{RAW_BASE}/dist/bodian.codaplugin",
                 "sha256": sha,
                 "channel": "stable",
-                "tag": "正式版（会话持久化修复）",
+                "tag": "正式版（会话修复 + 个性推荐）",
             }
         ],
     }

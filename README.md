@@ -12,8 +12,8 @@ Coda 音乐客户端的**波点音乐插件**独立仓库。上游没有公开�
 
 | 路径 | 说明 |
 | --- | --- |
-| `plugin.json` | 当前插件清单（v1.0.3） |
-| `index.js` | 当前插件源码（v1.0.3，包含会话持久化修复） |
+| `plugin.json` | 当前插件清单（v1.1.0） |
+| `index.js` | 当前插件源码（v1.1.0，包含会话持久化修复与个性推荐增强） |
 | `upstream/v1.0.2/` | 从上游 `1.0.2` `.codaplugin` 解包出的**未修改原始文件**，方便对照 diff |
 | `dist/bodian.codaplugin` | GitHub Actions 自动打包并提交的插件安装包 |
 | `index.json` | Coda 在线插件源索引（已写入最新包的 `url` 与 `sha256`） |
@@ -36,6 +36,17 @@ Coda 音乐客户端的**波点音乐插件**独立仓库。上游没有公开�
 ```text
 https://raw.githubusercontent.com/swz637/coda-bodian-plugin/main/index.json
 ```
+
+## v1.1.0 个性推荐与私人漫游增强
+
+上游 `1.0.2` 把首页「推荐歌曲」直接映射成了和「潮趣日推」完全相同的首个 AI 歌单（`aiPlaylist(0, '')`），所以“推荐歌曲”和“日推”内容几乎重复。
+
+`1.1.0` 在保留 `1.0.3` 会话持久化修复的基础上：
+
+1. 推荐歌曲改走波点个性推荐接口 `service/music/recommendList`（每次返回一小批并按账号口味轮换），连续拉取 3 批并按歌曲 ID 去重合并，得到最多 18 首个性推荐；带 5 分钟本地缓存，下拉刷新（refresh）时强制换一批。
+2. 在 `coda.home@1` 首页新增 `personalRecommend` 槽位与块 `{ title: '个性推荐', layout: 'songs' }` 并放在首位；「潮趣日推」仍保留为 `getDailySongs()`。
+3. 显式声明 `continuousMix: 'personalFM'`，并让 `getPersonalFm()` 每次合并 2 批最新个性推荐（约 12 首）供「私人漫游」连续播放补歌。
+4. 构建脚本 `scripts/build.py` 同步加入 `--regenerate` 可复现的 `apply_recommendation_upgrade()` 补丁，与根目录 `index.js` 保持一致。
 
 ## v1.0.3 相比上游 1.0.2 的改动
 

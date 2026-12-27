@@ -5,11 +5,11 @@
     "zh-Hans": "波点音乐",
     "en": "Bodian Music"
   },
-  "version": "1.0.3",
-  "author": "coda-plugins (session fix by swz637)",
+  "version": "1.1.0",
+  "author": "coda-plugins (session fix & personal recs by swz637)",
   "description": {
-    "zh-Hans": "接入波点音乐，支持扫码登录、曲库与歌单管理、搜索、首页推荐、排行榜与发现浏览，按登录账号权限支持标准至 Hi-Res、臻品音质及臻品母带播放。1.0.3：修复插件会话未持久化导致的匿名取流与“仅可试听”误报。",
-    "en": "Connect Bodian Music with QR sign-in, library and playlist management, search, Home, charts, explore, word-timed lyrics, and comments. Playback supports Standard through Hi-Res and Master tiers according to your account entitlements. 1.0.3: persist plugin login session locally."
+    "zh-Hans": "接入波点音乐，支持扫码登录、曲库与歌单管理、搜索、首页推荐、排行榜与发现浏览，按登录账号权限支持标准至 Hi-Res、臻品音质及臻品母带播放。1.1.0：新增首页“个性推荐”歌曲区与私人漫游连续推荐，推荐歌曲改走波点个性推荐流；保留 1.0.3 会话持久化修复。",
+    "en": "Connect Bodian Music with QR sign-in, library and playlist management, search, Home, charts, explore, word-timed lyrics, and comments. Playback supports Standard through Hi-Res and Master tiers according to your account entitlements. 1.1.0: add Home Personal Recommendations shelf and Personal FM continuous mix from Bodian's personal feed, plus persistent login session."
   },
   "main": "index.js",
   "host": ">=0.1.0",
